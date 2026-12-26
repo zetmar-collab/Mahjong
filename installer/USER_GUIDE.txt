@@ -1,5 +1,24 @@
 MAHJONG SOLITAIRE — INSTRUKCJA DLA GRACZA
 
+NOWOŚCI 2.0
+Profile i zapisy → utwórz profil lub zapisz pozycję w jednym z pięciu miejsc.
+Po uruchomieniu aktywny jest profil Domowy. Kopia dotyczy jednego profilu.
+Osobne archiwa wyników znajdziesz w folderze History. Przechowuj je oddzielnie.
+Nowa gra → Edytor plansz pozwala utworzyć układ z parzystej liczby pól.
+Wybierz grę rodzinną i 3 albo 5 rund, aby rozegrać turniej z premiami.
+Ustawienia zawierają Zen, szum deszczu, powiększenie oraz trzy rodzaje pomocy.
+Kalendarz daje dostęp do wcześniejszych wyzwań. Statystyki pokazują odznaki.
+W tej lokalnej wersji aktualizacje wymagają ręcznej instalacji.
+Przed przejściem z 1.x wykonaj kopię danych. Starsza gra nie czyta zapisów 2.0.
+
+WHAT'S NEW IN 2.0
+Profiles and saves offers separate profiles and five slots per profile.
+Each launch starts in Home. Back up profiles individually and keep History
+archives separately. New game includes a single-layer board editor.
+Choose 3 or 5 rounds for a family tournament. Settings includes Zen, rain,
+zoom and three hint modes. Calendar opens past challenges. Statistics shows badges.
+Local builds require manual updates. Back up data before upgrading from 1.x.
+
 URUCHOMIENIE
 Po instalacji wybierz Mahjong Solitaire w menu Start albo użyj skrótu na pulpicie.
 Gra działa bez internetu. Wszystkie potrzebne składniki są dołączone.

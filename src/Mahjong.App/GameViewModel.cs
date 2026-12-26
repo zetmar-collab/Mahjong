@@ -16,7 +16,7 @@ public sealed class RelayCommand(Action execute, Func<bool>? canExecute = null) 
     public event EventHandler? CanExecuteChanged { add => CommandManager.RequerySuggested += value; remove => CommandManager.RequerySuggested -= value; }
 }
 
-public sealed class GameViewModel : INotifyPropertyChanged
+public sealed partial class GameViewModel : INotifyPropertyChanged
 {
     public event PropertyChangedEventHandler? PropertyChanged;
     public event Action? BoardChanged;
@@ -39,6 +39,7 @@ public sealed class GameViewModel : INotifyPropertyChanged
     public bool Paused { get; private set; }
     public bool Busy { get; private set; }
     public bool HasSave => Game != null;
+    public bool IsZen => Game?.Zen == true;
     public bool Playing => Screen == "game" && Game != null && !Paused && !Busy && Game.Tiles.Count > 0;
     public string Status { get; private set; } = "";
     string statusKey = "ready";
@@ -49,10 +50,10 @@ public sealed class GameViewModel : INotifyPropertyChanged
     public IReadOnlyList<Pair> AvailablePairs => pairs ??= Game == null ? [] : Rules.Pairs(Game);
     public string PairCount => Text.Number(AvailablePairs.Count, "pair");
     public double Progress => Game == null ? 0 : 100.0 * (Game.Initial.Count - Game.Tiles.Count) / Game.Initial.Count;
-    public string ProgressLabel => Text["progress"] + " · " + Progress.ToString("0") + "%";
+    public string ProgressLabel => Text["progress"] + " Â· " + Progress.ToString("0") + "%";
     public string FamilyTurn => Game?.Family is { } family ? Game.Tiles.Count == 0 ? FamilyWinner : Text["turn"] + ": " + family.Players[family.Turn].Name : "";
-    public string FamilySummary => Game?.Family is { } family ? string.Join("   ·   ", family.Players.Select((p, i) =>
-        (i == family.Turn && Game.Tiles.Count > 0 ? "▶ " : "") + p.Name + ": " + p.Points)) : "";
+    public string FamilySummary => Game?.Family is { } family ? string.Join("   Â·   ", family.Players.Select((p, i) =>
+        (i == family.Turn && Game.Tiles.Count > 0 ? "â–¶ " : "") + p.Name + ": " + p.Points)) : "";
     public string FamilyWinner => Game?.Family is { } family ? Text["familyWinners"] + ": " + string.Join(", ", family.Winners.Select(p => p.Name)) : "";
     public string HintCount => (Game?.Hints ?? 0).ToString();
     public string ShuffleLabel => $"{Text["shuffle"]} ({(Game?.ShuffleUsed == true ? 0 : 1)})";
@@ -69,6 +70,7 @@ public sealed class GameViewModel : INotifyPropertyChanged
     public ICommand ShuffleCommand { get; }
     public ICommand PauseCommand { get; }
     public ICommand UndoCommand { get; }
+    bool preserveUnreadableSave;
     public GameViewModel(string? dataDirectory = null)
     {
         var dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
@@ -82,6 +84,8 @@ public sealed class GameViewModel : INotifyPropertyChanged
         if (Preferences.Theme is not ("dark" or "light" or "contrast")) Preferences.Theme = "dark";
         if (Preferences.Background is not ("felt" or "wood" or "forest" or "paper" or "minimal" or "custom")) Preferences.Background = "felt";
         if (!Catalog.Sets.Contains(Preferences.Set)) Preferences.Set = "geometry";
+        Preferences.Designs = (Preferences.Designs ?? []).Where(id=>Workshop.Decode(id)!=null).Distinct().Take(64).ToList();
+        foreach (var id in Preferences.Designs) Layouts.Add(Workshop.Decode(id)!);
         if (!Layouts.Any(l => l.Id == Preferences.Layout)) Preferences.Layout = "turtle";
         Preferences.Volume = double.IsFinite(Preferences.Volume) ? Math.Clamp(Preferences.Volume, 0, 1) : .35;
         Preferences.Zoom = double.IsFinite(Preferences.Zoom) ? Math.Clamp(Preferences.Zoom, 1, 3) : 1;
@@ -94,13 +98,13 @@ public sealed class GameViewModel : INotifyPropertyChanged
         if (File.Exists(SavePath))
         {
             if (Storage.Load(SavePath, Layouts, out var saved)) Game = saved;
-            else SetStatus("loadError");
+            else { preserveUnreadableSave=true; SetStatus("loadError"); }
         }
         HintCommand = new RelayCommand(Hint, () => Playing);
         ShuffleCommand = new RelayCommand(async () => await Shuffle(), () => CanShuffle);
-        PauseCommand = new RelayCommand(TogglePause, () => Screen == "game" && Game != null && !Busy);
+        PauseCommand = new RelayCommand(TogglePause, () => Screen == "game" && Game?.Tiles.Count > 0 && !Busy);
         UndoCommand = new RelayCommand(Undo, () => CanUndo);
-        if (Game?.Tiles.Count == 0) RecordVictory();
+        if (Game?.Tiles.Count == 0 && !Results.Any(r=>r.GameId==Game.GameId)) RecordVictory();
         player.MediaFailed += (_, _) => { };
     }
     public void Notify([CallerMemberName] string? property = null) => PropertyChanged?.Invoke(this, new(property));
@@ -114,7 +118,7 @@ public sealed class GameViewModel : INotifyPropertyChanged
     public void Tick()
     {
         long now = clock.ElapsedMilliseconds;
-        if (Playing) Game!.Seconds = Math.Min(GameTime.MaxSeconds, Game.Seconds + (now - lastTick) / 1000.0);
+        if (Playing && !IsZen) Game!.Seconds = Math.Min(GameTime.MaxSeconds, Game.Seconds + (now - lastTick) / 1000.0);
         lastTick = now;
         Notify(nameof(Clock));
     }
@@ -124,19 +128,36 @@ public sealed class GameViewModel : INotifyPropertyChanged
         Tick();
         if (Screen == "game") Save();
         Screen = screen;
-        if (screen == "game") { Paused = false; lastTick = clock.ElapsedMilliseconds; }
-        ScreenChanged?.Invoke(); Refresh();
+        if (screen == "game") { lastTick = clock.ElapsedMilliseconds; }
+        SyncAudio(); ScreenChanged?.Invoke(); Refresh();
         if (screen == "game") BoardChanged?.Invoke();
     }
-    public async Task NewGame(bool replay = false, string? dealCode = null, DateOnly? daily = null, string[]? players = null)
+    void PreserveOriginal()
+    {
+            if (preserveUnreadableSave && File.Exists(SavePath))
+            {
+                string folder = Path.Combine(DataDirectory,"Backups",Guid.NewGuid().ToString("N"),"previous");
+                Directory.CreateDirectory(folder);
+                File.Copy(SavePath,Path.Combine(folder,"game.json"));
+                preserveUnreadableSave=false;
+            }
+    }
+    public async Task NewGame(bool replay = false, string? dealCode = null, DateOnly? daily = null, string[]? players = null, bool competitive = false, int rounds = 1, bool nextRound = false)
     {
         if (Busy) return;
         Busy = true; SetStatus("working"); Refresh();
         try
         {
             var family = players == null ? null : FamilyMatch.Create(players);
+            if (family != null) { family.Competitive = competitive || rounds > 1; family.Rounds = rounds; }
             GameState next;
-            if (dealCode != null) next = await Task.Run(() => DealCode.Decode(dealCode, Layouts));
+            if (nextRound && Game?.Family != null && Game.Tiles.Count == 0)
+            {
+                family = Game.Family.NextRound();
+                var current = Game;
+                next = await Task.Run(() => Generator.New(new Layout(current.LayoutId,current.Positions.Count,current.Positions), current.SetId, Random.Shared.Next()));
+            }
+            else if (dealCode != null) next = await Task.Run(() => DealCode.Decode(dealCode, Layouts));
             else if (daily != null) next = await Task.Run(() => DealCode.Daily(daily.Value, Layouts));
             else if (replay && Game != null)
             {
@@ -154,11 +175,14 @@ public sealed class GameViewModel : INotifyPropertyChanged
                 next = await Task.Run(() => Generator.New(layout, set, seed));
             }
             if (family != null) next.Family = family;
-            Game = next; pairs = null; Selected = null; Highlight = null; hintIndex = 0; Paused = false;
+            if(preserveUnreadableSave) await Task.Run(PreserveOriginal);
+            next.Zen = Preferences.Zen && next.Family == null && next.ChallengeDate == null; next.Version = 2;
+            if (Preferences.Started < int.MaxValue) Preferences.Started = Math.Max(Preferences.Started, Results.Count) + 1;
+            Game = next; if (Preferences.LargeTiles) Preferences.Zoom = 1.5; SavePreferences(); pairs = null; Selected = null; Highlight = null; hintIndex = 0; Paused = false;
             SetStatus("ready"); Save(); Navigate("game");
         }
         catch (Exception ex) { Log("generation", ex); SetStatus(players != null && ex is ArgumentException ? "familyNamesError" : "generationError"); }
-        finally { Busy = false; lastTick = clock.ElapsedMilliseconds; Refresh(); BoardChanged?.Invoke(); }
+        finally { Busy = false; lastTick = clock.ElapsedMilliseconds; SyncAudio(); Refresh(); BoardChanged?.Invoke(); }
     }
     public void Choose(int id)
     {
@@ -177,15 +201,41 @@ public sealed class GameViewModel : INotifyPropertyChanged
     }
     void CheckState()
     {
-        if (Game!.Tiles.Count == 0) { Game.CompletedAt ??= DateTimeOffset.UtcNow; Save(); SetStatus("won"); Play("win"); RecordVictory(); }
+        if (Game!.Tiles.Count == 0) { SyncAudio(); Game.CompletedAt ??= DateTimeOffset.UtcNow; Save(); SetStatus("won"); Play("win"); RecordVictory(); }
         else if (AvailablePairs.Count == 0) { SetStatus(Game.ShuffleUsed ? "noMovesEnd" : "noMovesShuffle"); Play("stuck"); }
         else SetStatus("ready");
     }
+    public Task PendingResult { get; private set; } = Task.CompletedTask;
     void RecordVictory()
     {
-        try { ResultStore.SaveFinished(ResultsPath, Game!, "", automatic: true); LoadResults(); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or InvalidDataException)
-        { Log("automatic-result", ex); SetStatus("resultSaveError"); }
+        if (!Results.Any(r=>r.GameId==Game!.GameId)) PendingResult=WriteResult("",true);
+    }
+    async Task<bool> WriteResult(string name,bool automatic)
+    {
+        var game=Game!;
+        Busy=true; Refresh();
+        try
+        {
+            var result=await Task.Run(()=>ResultStore.SaveFinished(ResultsPath,game,name,automatic:automatic));
+            int index=Results.FindIndex(r=>r.GameId==result.GameId);
+            if(index<0) Results.Insert(0,result); else Results[index]=result;
+            SetStatus(automatic?"won":"resultSaved");
+            return true;
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or InvalidDataException)
+        { Log("result",ex); SetStatus("resultSaveError"); return false; }
+        finally { Busy=false;Refresh();BoardChanged?.Invoke(); }
+    }
+    internal async Task RunFileAction(Action work)
+    {
+        if(Busy)return;
+        Busy=true; Refresh(); SetStatus("working");
+        try
+        {
+            Save(); SavePreferences();
+            await Task.Run(()=>{if(!FlushSaves()) throw new IOException(); work();});
+        }
+        finally {Busy=false;Refresh();}
     }
     public void Undo()
     {
@@ -193,14 +243,32 @@ public sealed class GameViewModel : INotifyPropertyChanged
         pairs = null; Selected = null; Highlight = null; hintIndex = 0;
         SetStatus("undone"); Save(); Refresh(); BoardChanged?.Invoke();
     }
-    public void Hint()
+    public void Hint() => _ = HintAsync();
+    public async Task HintAsync()
     {
         if (!Playing) return;
         var legal = AvailablePairs;
         if (legal.Count == 0) { CheckState(); return; }
-        Selected = null; Highlight = legal[hintIndex % legal.Count]; hintIndex = (hintIndex + 1) % legal.Count;
+        Selected = null;
+        bool fallback = false;
+        if (Preferences.HintMode is 1 or 2)
+        {
+            Tick(); Busy = true; SetStatus("working"); Refresh();
+            try
+            {
+                var game = Game!;
+                var expert = Preferences.HintMode == 2;
+                var verified = expert ? await Task.Run(() => Coaching.Expert(game)) : null;
+                fallback = expert && verified == null;
+                Highlight = verified ?? await Task.Run(() => Coaching.Strategic(game, legal));
+            }
+            finally { Busy = false; lastTick = clock.ElapsedMilliseconds; Refresh(); }
+        }
+        else Highlight = legal[hintIndex % legal.Count];
+        if (Game!.Family != null) Game.Family.AssistedTurn = true;
+        hintIndex = (hintIndex + 1) % legal.Count;
         if (Game!.Hints < int.MaxValue) Game.Hints++;
-        SetStatus("hintStatus"); Play("hint"); Save(); Refresh(); BoardChanged?.Invoke();
+        SetStatus(fallback ? "hintFallback" : "hintStatus"); Play("hint"); Save(); Refresh(); BoardChanged?.Invoke();
     }
     public async Task Shuffle()
     {
@@ -211,22 +279,22 @@ public sealed class GameViewModel : INotifyPropertyChanged
             // Work on a private snapshot: UI never observes a partially changed board.
             var copy = JsonSerializer.Deserialize<GameState>(JsonSerializer.Serialize(Game, Storage.Json), Storage.Json)!;
             bool success = await Task.Run(() => Generator.Shuffle(copy, Random.Shared.Next()));
-            if (success) { Game = copy; pairs = null; Selected = null; Highlight = null; hintIndex = 0; SetStatus("shuffleDone"); Play("shuffle"); Save(); }
+            if (success) { if (copy.Family != null) copy.Family.AssistedTurn = true; Game = copy; pairs = null; Selected = null; Highlight = null; hintIndex = 0; SetStatus("shuffleDone"); Play("shuffle"); Save(); }
             else SetStatus("shuffleFailed");
         }
         catch (Exception ex) { Log("shuffle", ex); SetStatus("shuffleFailed"); }
-        finally { Busy = false; lastTick = clock.ElapsedMilliseconds; Refresh(); BoardChanged?.Invoke(); }
+        finally { Busy = false; lastTick = clock.ElapsedMilliseconds; SyncAudio(); Refresh(); BoardChanged?.Invoke(); }
     }
     public void TogglePause()
     {
-        if (Busy || Screen != "game") return;
-        Tick(); Paused = !Paused; lastTick = clock.ElapsedMilliseconds;
+        if (Busy || Screen != "game" || Game?.Tiles.Count is null or 0) return;
+        Tick(); Paused = !Paused; SyncAudio(); lastTick = clock.ElapsedMilliseconds;
         Save(); Refresh(); BoardChanged?.Invoke();
     }
     public void PassTurn()
     {
         if (!Playing || Game?.Family == null) return;
-        Game.Family.Pass(); Selected = null; Highlight = null;
+        Tick(); Game.Family.Pass(); Game.Family.TurnStart = Game.Seconds; Selected = null; Highlight = null;
         SetStatus("turnPassed"); Save(); Refresh(); BoardChanged?.Invoke();
     }
     public void ChangeLanguage(string language)
@@ -242,6 +310,7 @@ public sealed class GameViewModel : INotifyPropertyChanged
     }
     public void SavePreferences()
     {
+        SyncAudio();
         try { writes.Enqueue(Path.Combine(DataDirectory, "settings.json"), Preferences); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { SetStatus("saveError"); }
     }
@@ -251,17 +320,8 @@ public sealed class GameViewModel : INotifyPropertyChanged
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException)
         { SetStatus("resultsLoadError"); }
     }
-    public bool SaveResult(string player)
-    {
-        if (!CanSaveResult) return false;
-        try
-        {
-            ResultStore.SaveFinished(ResultsPath, Game!, player);
-            LoadResults(); SetStatus("resultSaved"); Refresh(); return true;
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or InvalidDataException)
-        { SetStatus("resultSaveError"); return false; }
-    }
+    public Task<bool> SaveResult(string player)
+        => !Busy && CanSaveResult ? WriteResult(player,false) : Task.FromResult(false);
     public async Task<bool> ImportBackground(string path)
     {
         if (Busy) return false;
@@ -294,6 +354,11 @@ public sealed class GameViewModel : INotifyPropertyChanged
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
-    public void FlushSaves() => writes.Flush();
-    public void Close(bool save = true) { if (save) { Tick(); Save(); SavePreferences(); } FlushSaves(); player.Close(); }
+    public bool FlushSaves() => writes.Flush();
+    public bool Close(bool save = true)
+    {
+        if (save) { Tick(); Save(); SavePreferences(); }
+        if (!FlushSaves()) return false;
+        ambient.Close(); player.Close(); return true;
+    }
 }

@@ -8,6 +8,6 @@ public static class ResultQuery
         var filtered = results.Where(r => (layout == "all" || r.LayoutId == layout) && (set == "all" || r.SetId == set)
             && (help == "all" || Assisted(r) == (help == "assisted")) && (!daily || r.ChallengeDate != null)
             && (mode == "all" || (r.FamilyPlayers != null) == (mode == "familyFilter")));
-        return order == "fastest" ? filtered.OrderBy(r => r.Seconds).ThenByDescending(r => r.FinishedAt) : filtered.OrderByDescending(r => r.FinishedAt);
+        return order == "fastest" ? filtered.OrderBy(r => r.Zen ? double.MaxValue : r.Seconds).ThenByDescending(r => r.FinishedAt) : filtered.OrderByDescending(r => r.FinishedAt);
     }
 }

@@ -37,7 +37,7 @@ public partial class MainWindow
             var next = await new UpdateService(updateHttp).CheckAsync(AppVersion, timeout.Token);
             PresentUpdate(next);
         }
-        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or IOException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException or KeyNotFoundException or FormatException or OverflowException)
+        catch (Exception ex) when (ex is HttpRequestException or OperationCanceledException or InvalidDataException or IOException or System.Text.Json.JsonException or InvalidOperationException or ArgumentException or KeyNotFoundException or FormatException or OverflowException)
         { updateMessage = "updateCheckError"; }
         finally
         {
@@ -96,6 +96,11 @@ public partial class MainWindow
         var progress = new ProgressBar { Minimum = 0, Maximum = 100, Height = 8, Margin = new(0, 0, 0, 12) }; panel.Children.Add(progress);
         string? installer = null;
         var download = Button(T("updateDownload"), () => { }, true);
+        if(!Publisher.Configured)
+        {
+            download.IsEnabled=false;
+            status.Text=L("Wydanie lokalne bez certyfikatu wydawcy. Aktualizacje instaluj ręcznie.","Local build without a publisher certificate. Install updates manually.");
+        }
         var install = Button(T("updateApply"), () => { }, true); install.Visibility = Visibility.Collapsed;
         var back = Button(T("updateLater"), () => dialog.Close()); back.IsCancel = true;
         download.Click += async (_, _) =>
@@ -105,11 +110,17 @@ public partial class MainWindow
             {
                 installer = await new UpdateService(updateHttp).DownloadAsync(release, Vm.DataDirectory, new Progress<double>(p => progress.Value = p), cancel.Token);
                 if (cancel.IsCancellationRequested) { File.Delete(installer); return; }
+                if (!await Task.Run(()=>Publisher.Valid(installer)))
+                {
+                    File.Delete(installer); installer=null;
+                    throw new InvalidDataException();
+                }
+                cancel.Token.ThrowIfCancellationRequested();
                 status.Text = T("updateVerified"); download.Visibility = Visibility.Collapsed;
                 install.Visibility = Visibility.Visible; back.Content = T("updateLater");
             }
             catch (OperationCanceledException) { }
-            catch (Exception ex) when (ex is HttpRequestException or IOException or UnauthorizedAccessException or InvalidOperationException)
+            catch (Exception ex) when (ex is HttpRequestException or InvalidDataException or IOException or UnauthorizedAccessException or InvalidOperationException)
             { status.Text = T("updateDownloadError"); download.IsEnabled = true; back.Content = T("updateLater"); }
         };
         install.Click += async (_, _) =>
@@ -118,15 +129,17 @@ public partial class MainWindow
             install.IsEnabled = false;
             try
             {
-                if (!await UpdateService.VerifyAsync(installer, release, cancel.Token)) throw new InvalidDataException();
+                using var locked = new FileStream(installer, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (!await UpdateService.VerifyAsync(installer, release, cancel.Token) || !await Task.Run(()=>Publisher.Valid(installer))) throw new InvalidDataException();
+                cancel.Token.ThrowIfCancellationRequested();
                 // Flush before handing off to the existing per-user installer.
-                Vm.Tick(); Vm.Save(); Vm.SavePreferences(); Vm.FlushSaves();
+                Vm.Tick(); Vm.Save(); Vm.SavePreferences(); if (!Vm.FlushSaves()) { status.Text = T("saveError"); install.IsEnabled = true; return; }
                 using var started = Process.Start(new ProcessStartInfo(installer) { UseShellExecute = true });
                 if (started == null) throw new InvalidOperationException();
                 installing = true; dialog.Close(); Close();
             }
             catch (OperationCanceledException) { }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            catch (Exception ex) when (ex is InvalidDataException or IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
             { status.Text = T("updateLaunchError"); install.IsEnabled = true; }
         };
         panel.Children.Add(download); panel.Children.Add(install); panel.Children.Add(back);

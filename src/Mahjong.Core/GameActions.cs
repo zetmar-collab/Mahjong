@@ -7,9 +7,10 @@ public static class GameActions
     public static bool Remove(GameState game, int a, int b)
     {
         if (!game.Tiles.TryGetValue(a, out var first) || !game.Tiles.TryGetValue(b, out var second)) return false;
+        int before = game.Family?.Competitive == true ? Coaching.FreeCount(game) : 0;
         if (!Rules.Remove(game, a, b)) return false;
         game.Moves.Add(new(a, first, b, second));
-        game.Family?.AwardPair();
+        game.Family?.AwardPair(game.Family.Competitive ? Coaching.FreeCount(game) - before + 2 : 0, game.Seconds);
         if (game.Tiles.Count == 0) game.CompletedAt ??= DateTimeOffset.UtcNow;
         return true;
     }

@@ -2,9 +2,25 @@
 
 Spokojna gra dla Windows x64: solo lub rodzinnie na jednym komputerze. Rozgrywka offline, opcjonalne aktualizacje z GitHuba. C# / WPF / .NET 10. Bez reklam, serwera gry i dodatkowych pakietów NuGet.
 
-## Pobierz grę
+## Mahjong Solitaire 2.0.0 • Windows x64
 
-**[Instalator Windows x64 — Setup.exe](https://github.com/zetmar-collab/Mahjong/releases/download/v1.3.0/Mahjong-Solitaire-1.3.0-Setup-x64.exe)** · **[Wersja przenośna ZIP](https://github.com/zetmar-collab/Mahjong/releases/download/v1.3.0/Mahjong-win-x64.zip)** · **[Wszystkie wydania](https://github.com/zetmar-collab/Mahjong/releases)**
+**[Pobierz instalator Windows x64 (.exe)](https://github.com/zetmar-collab/Mahjong/releases/download/v2.0.0/Mahjong-Solitaire-2.0.0-Setup-x64.exe)** · [Wersja przenośna (.zip)](https://github.com/zetmar-collab/Mahjong/releases/download/v2.0.0/Mahjong-win-x64.zip)
+
+**Przed aktualizacją wykonaj kopię zapisów.** Wydanie nie jest podpisane cyfrowo. [Informacje o wydaniu i sumy SHA-256](https://github.com/zetmar-collab/Mahjong/releases/tag/v2.0.0)
+
+Wybierz **Profile i zapisy** w menu. Profil Domowy korzysta z dotychczasowych plików. Każdy nowy profil ma oddzielne ustawienia, historię, automatyczny zapis i pięć ręcznych zapisów. Po uruchomieniu gra otwiera profil Domowy. Wznawianie miejsca zapisu nie usuwa jego zawartości.
+
+- **Nowa gra → Edytor plansz** pozwala zaznaczyć od 2 do 96 pól na jednej warstwie. Układ wymaga parzystej liczby płytek i potwierdzonego rozwiązania. Profil przechowuje do 64 projektów. Kod MJ1 obejmuje geometrię nowych układów.
+- **Rodzinnie** zachowuje tryb klasyczny. Rywalizacja daje 10 punktów za parę, dodatkowe 2 za samodzielny ruch, po 1 za każdą nowo uwolnioną płytkę (do 5) i 3 za ruch w ciągu 10 sekund. Od trzeciej kolejnej samodzielnej pary gracz otrzymuje 3 punkty za serię. Podpowiedź lub tasowanie wyłącza premię w tej turze. Oddanie kolejki przerywa serię. Turniej ma 3 lub 5 rund ze zmianą pierwszego gracza. Kliknij Następna runda na ekranie zwycięstwa.
+- **Ustawienia** oferują podpowiedzi zwykłe, strategiczne i eksperckie. Ekspert próbuje znaleźć pełne rozwiązanie. Po przekroczeniu budżetu wyszukiwania pojawia się oznaczona sugestia strategiczna. Zen dotyczy nowych rozgrywek solo poza wyzwaniami. Zegar i rekordy są wtedy wyłączone. Opcjonalnie włącz szum deszczu i początkowe powiększenie 150%.
+- **Kalendarz** otwiera dzisiejsze i wcześniejsze wyzwania. Medale przysługują za 7, 15 i wszystkie dni miesiąca. **Statystyki** pokazują ukończone partie, odznaki i wyniki rodzinne. W starszych danych znamy tylko zakończone gry.
+- **Zapisane wyniki** pozwalają przenieść starszą połowę historii do osobnego pliku w katalogu History profilu i otwierać archiwa do odczytu. Statystyki obejmują aktywną historię. Archiwizacja rozpoczyna nowy okres obliczania skuteczności.
+- **Kopia zapasowa** obejmuje aktywny profil z pięcioma miejscami zapisu, bez pozostałych profili i wcześniejszych archiwów. Wykonaj kopię przed pierwszym użyciem 2.0. Wersja 2.0 czyta zapisy 1.x. Starsze aplikacje nie obsłużą nowych zapisów v2. ZIP i instalacja korzystają ze wspólnego katalogu danych.
+- Wersja 2.0.0 bez certyfikatu pozwala sprawdzać dostępność aktualizacji. Wymaga ręcznej instalacji. W wydaniu z przypisanym certyfikatem instalator przechodzi weryfikację SHA-256, podpisu Windows i certyfikatu wydawcy.
+
+## Pobieranie i instalacja
+
+
 
 Instalator zawiera wszystkie zasoby oraz .NET. Działa offline i nie wymaga administratora. Po instalacji uruchom grę z menu Start. Wersję przenośną rozpakuj w całości i uruchom Mahjong.exe. Wydanie nie jest podpisane cyfrowo. Testy wykonano na Windows 11 x64; osobnego uruchomienia na Windows 10 nie weryfikowano.
 
@@ -16,7 +32,7 @@ Instalator zawiera wszystkie zasoby oraz .NET. Działa offline i nie wymaga admi
 
 ![Gratulacje i zapis wyniku](docs/screenshots/victory.png)
 
-**English:** Download the [Windows installer](https://github.com/zetmar-collab/Mahjong/releases/download/v1.3.0/Mahjong-Solitaire-1.3.0-Setup-x64.exe) or the [portable ZIP](https://github.com/zetmar-collab/Mahjong/releases/download/v1.3.0/Mahjong-win-x64.zip). The runtime is bundled and the game works offline. Use PL / EN at the top to switch languages. No administrator account is required. This release is unsigned and was tested on Windows 11 x64.
+**English:** Download the [Windows installer](https://github.com/zetmar-collab/Mahjong/releases/download/v2.0.0/Mahjong-Solitaire-2.0.0-Setup-x64.exe) or the [portable ZIP](https://github.com/zetmar-collab/Mahjong/releases/download/v2.0.0/Mahjong-win-x64.zip). The runtime is bundled and the game works offline. Use PL / EN at the top to switch languages. No administrator account is required. This release is unsigned and was tested on Windows 11 x64.
 
 ## Wersja 1.3.0 — rodzinny stół i aktualizacje
 
@@ -26,7 +42,7 @@ Instalator zawiera wszystkie zasoby oraz .NET. Działa offline i nie wymaga admi
 - **Drugi zestaw tradycyjny:** jadeitowe wykończenie i porcelanowe płytki z nowymi rysunkami kół i bambusów.
 - **Płynniejsza gra:** indeksowanie geometrii generatora, współdzielenie rysunków, pasek postępu i krótkie potwierdzenie udanej pary.
 
-**Starszą grę zaktualizuj do 1.3.0 ręcznie, korzystając z instalatora powyżej.** Dopiero od tej wersji gra sama informuje o następnych wydaniach. Wersja przenośna także może zostać zainstalowana przez kreator. Gra nadal działa bez internetu; imiona, zapisy i wyniki pozostają lokalnie.
+
 
 Weryfikacja: **39 zestawów silnika i danych, 769 kontroli WPF**, bez błędów. [Raport funkcji, testów i analizy projektu](docs/releases/v1.3.0-family-updates.md).
 
@@ -38,11 +54,11 @@ Usunięto błąd, przez który po rozpoczęciu gry pozostawał napis „Ładowan
 
 Nowe menu, spójne kontrolki wszystkich motywów, karty ustawień, opisane filtry, wyraźne zaznaczenia i przyciski nowej gry zawsze widoczne nad stopką. Zachowano zasady i zapis. Weryfikacja: **521 kontroli WPF** oraz **31 zestawów silnika**. Szczegóły: [raport UI](docs/releases/v1.2.1-ui.md).
 
-Aktualne publiczne wydanie: **[1.3.0](https://github.com/zetmar-collab/Mahjong/releases/tag/v1.3.0)**. Instalator zawiera grę i środowisko .NET; ZIP jest wersją przenośną.
+Aktualne publiczne wydanie: **[2.0.0](https://github.com/zetmar-collab/Mahjong/releases/tag/v2.0.0)**. Instalator zawiera grę i środowisko .NET; ZIP jest wersją przenośną.
 
 ## Wersja 1.2.0 — poprawki i rozwój
 
-Wersja 1.2 wprowadziła poniższe poprawki i funkcje. Wszystkie są zawarte w aktualnym wydaniu 1.2.1.
+Wersja 1.2 wprowadziła poniższe poprawki i funkcje. Wszystkie są zawarte od wydania 1.2.1.
 
 - **Cofnij / Ctrl+Z:** przywraca ostatnią parę podczas aktywnej gry. Czas, podpowiedzi i liczba cofnięć zostają zachowane. Udane przetasowanie usuwa wcześniejszą historię cofania. Po zwycięstwie cofanie jest wyłączone.
 - **Automatyczny wynik:** zwycięstwo od razu trafia do historii z chwilą ukończenia. Opcjonalną nazwę można uzupełnić raz na ekranie zwycięstwa, również po ponownym otwarciu gry. Starsze ukończone zapisy bez daty używają chwili pierwszego zapisu wyniku jako wartości zastępczej.
@@ -55,7 +71,7 @@ Wersja 1.2 wprowadziła poniższe poprawki i funkcje. Wszystkie są zawarte w ak
 
 Jedna instancja aplikacji ma wyłączną blokadę katalogu danych; drugi start sygnalizuje istniejące okno i kończy działanie przed odczytem/zapisem. Blokada zwalnia się także po zakończeniu procesu. Zapisy partii i ustawień korzystają z kolejki niezmiennych kopii w tle, opróżnianej przed zamknięciem oraz eksportem/importem.
 
-Limity odczytu: partia 4 MiB, ustawienia 64 KiB, wyniki 16 MiB i 20 000 wpisów, obraz 32 MiB / 80 MP, kopia 54 MiB. Gra nie usuwa automatycznie historii po osiągnięciu limitu. Licznik obsługuje godziny ponad dobę; maksymalny dopuszczalny czas to 100 × 365 dni. Log diagnostics.log zawiera czas, rodzaj operacji i nazwę typu wyjątku, bez nazw graczy i ścieżek; jest resetowany po przekroczeniu 64 KiB.
+Limity odczytu: partia 4 MiB, ustawienia 64 KiB, wyniki 16 MiB i 20 000 wpisów, obraz 32 MiB / 80 MP, kopia 74 MiB. Gra nie usuwa automatycznie historii po osiągnięciu limitu. Licznik obsługuje godziny ponad dobę; maksymalny dopuszczalny czas to 100 × 365 dni. Log diagnostics.log zawiera czas, rodzaj operacji i nazwę typu wyjątku, bez nazw graczy i ścieżek; jest resetowany po przekroczeniu 64 KiB.
 
 **English:** Version 1.2 adds undo, automatic victory records with optional names, filters and separate assisted/unassisted best times, backup export/import, board zoom, an interactive tutorial, offline daily challenges and complete MJ1 deal codes. Existing version-one saves and legacy results remain readable. All these features are included in public release 1.2.1 linked above.
 
@@ -70,7 +86,7 @@ Dodatkowe lokalne pliki w **%LOCALAPPDATA%/QuietMahjong/**: **results.json** (hi
 
 ## Instalator dla użytkownika końcowego
 
-Uruchom **artifacts/installer/Mahjong-Solitaire-1.3.0-Setup-x64.exe**. Jest to jeden plik zawierający grę, wszystkie zasoby i .NET. Instalacja działa offline, bez uprawnień administratora. Kreator PL/EN tworzy skróty w menu Start, opcjonalny skrót na pulpicie i deinstalator. Aktualizacja i odinstalowanie zachowują dane gracza. Szczegóły, budowanie i wyniki testów: **INSTALLER.md**.
+Uruchom **artifacts/installer/Mahjong-Solitaire-2.0.0-Setup-x64.exe**. Jest to jeden plik zawierający grę, wszystkie zasoby i .NET. Instalacja działa offline, bez uprawnień administratora. Kreator PL/EN tworzy skróty w menu Start, opcjonalny skrót na pulpicie i deinstalator. Aktualizacja i odinstalowanie zachowują dane gracza. Szczegóły, budowanie i wyniki testów: **INSTALLER.md**.
 
 ## Uruchomienie gotowej gry
 
@@ -80,11 +96,11 @@ Nie trzeba uprawnień administratora. Wersja 1.2 chroni dane przed drugim równo
 
 ## Co zawiera gra
 
-- Osiem układów z miniaturami: Polana 36, Schodki 72, Motyl 108, Żółw 144, Twierdza 144, Smok 144, Cytadela 144, Pagoda 144.
+- Dziesięć układów z miniaturami: Polana 36, Schodki 72, Motyl 108, Żółw 144, Twierdza 144, Smok 144, Cytadela 144, Pagoda 144, Diament 72, Most 72.
 - Cztery kompletne zestawy: geometria i natura (12 sylwetek × 3 numery; paruj identyczny obraz i numer) oraz tradycyjne klasyczny i jadeitowy, po 144 płytki.
 - Klasyczny: po 4 kopie 27 płytek liczbowych, 4 wiatrów i 3 smoków; 4 odrębne kwiaty i 4 odrębne pory roku. Kwiaty pasują między sobą, pory roku między sobą, nigdy między kategoriami.
 - Wolny bok i brak przykrycia są sprawdzane geometrycznie, również przy przesunięciu o pół płytki. Odsłonięta góra lub dół nie odblokowuje boku.
-- Podpowiedź podświetla dwie legalne płytki i przechodzi cyklicznie przez dostępne kombinacje. Nie obiecuje bezpiecznej kontynuacji.
+- Zwykła podpowiedź podświetla dwie legalne płytki i przechodzi cyklicznie przez dostępne kombinacje. Nie obiecuje bezpiecznej kontynuacji.
 - Jedno przetasowanie na partię. Zachowuje dokładnie pozostałe symbole, pozycje, czas i liczniki; zatwierdzane tylko z pełnym rozwiązaniem. Niepowodzenie nie zużywa limitu.
 - Zapis po ruchu, cofnięciu, podpowiedzi, przetasowaniu i wyjściu; wznowienie, pauza z zakryciem planszy, zwycięstwo, brak ruchów i ponowna gra.
 - Polski i angielski przełączane w czasie gry. Poprawna odmiana liczb, w tym 12–14 i 22–24.
@@ -195,7 +211,7 @@ Zapis trafia najpierw do pliku tymczasowego, jest opróżniany na dysk i zastęp
 
 Wyniki wykonane w tym środowisku oraz ograniczenia są w **artifacts/TEST_RESULTS.md**. Log silnika: **artifacts/update-core-tests.txt**. Log aplikacji i obrazy kontrolne wersji 1.1: **artifacts/update-ui-final-verified/**.
 
-Testy silnika sprawdzają rzeczywiste przykrycia, boki, półprzesunięcia, dopasowania, 640 startów (8 × 4 × 20 seedów), pełne rozwiązania, legalność podpowiedzi, 32 przetasowania, transakcyjne niepowodzenie, zapis, punktację rodzinną, aktualizacje, uszkodzenia i odmianę PL/EN.
+Testy silnika sprawdzają rzeczywiste przykrycia, boki, półprzesunięcia, dopasowania, 800 startów (10 × 4 × 20 seedów), pełne rozwiązania, legalność podpowiedzi, 40 przetasowań, transakcyjne niepowodzenie, zapis, punktację rodzinną, aktualizacje, uszkodzenia i odmianę PL/EN.
 
 Test WPF przechodzi pełną grę każdego układu przez metodę używaną przez przyciski, powtarza kliknięcia, uruchamia równoległe żądania nowej gry i przetasowania, sprawdza pauzę, język, ponowną grę i zachowanie limitu po wczytaniu. Renderuje widoki, motywy i tła; sprawdza też obecność wszystkich WAV.
 
@@ -218,7 +234,7 @@ Tryb testowy używa osobnego katalogu SmokeData obok EXE; nie dotyka zwykłego z
 - Trudności są etykietami projektowymi wynikającymi z geometrii. Zweryfikowano możliwość pełnego przejścia, ale nie przeprowadzono badania trudności z grupą graczy.
 - Zestaw klasyczny używa własnych uproszczonych symboli; oznaczenia pomocnicze można wyłączyć. Nie jest to replika historycznego kompletu konkretnego producenta.
 - Pliki dźwiękowe zostały sprawdzone i uruchomiono ścieżkę odtwarzania. Odsłuch na fizycznych głośnikach i urządzeniach bez audio wymaga sprawdzenia na komputerze gracza.
-- Dostępne są instalator EXE oraz folder przenośny i ZIP. EXE nie ma podpisu Authenticode. Aktualne publiczne wydanie na GitHubie ma numer 1.3.0.
+- Dostępne są instalator EXE oraz folder przenośny i ZIP. EXE nie ma podpisu Authenticode. Aktualne publiczne wydanie na GitHubie ma numer 2.0.0.
 
 ### Ręczna lista kontrolna na innym komputerze
 

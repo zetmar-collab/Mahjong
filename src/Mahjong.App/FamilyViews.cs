@@ -8,7 +8,8 @@ namespace Mahjong.App;
 
 public partial class MainWindow
 {
-    bool familyMode;
+    bool familyMode, competitive;
+    int rounds = 1;
     int familyCount = 2;
     readonly string[] familyNames = ["", "", "", ""];
     string[]? NewPlayers => familyMode ? familyNames.Take(familyCount).ToArray() : null;
@@ -22,6 +23,10 @@ public partial class MainWindow
         page.Children.Add(modes);
         if (!familyMode) return;
         var panel = new StackPanel(); panel.Children.Add(Text(T("familyRules"), 14, "Muted"));
+        panel.Children.Add(Field(T("rounds"), Combo(["1","3","5"], rounds.ToString(), id => { rounds=int.Parse(id); RenderScreen(); }, id=>id)));
+        var scoring = Check("competitive", competitive || rounds > 1, enabled=>competitive=enabled);
+        scoring.IsEnabled=rounds==1; panel.Children.Add(scoring);
+        panel.Children.Add(Text(T("bonusRules"),14,"Muted"));
         var count = Combo(["2", "3", "4"], familyCount.ToString(), id => { familyCount = int.Parse(id); RenderScreen(); }, id => id);
         panel.Children.Add(Field(T("playerCount"), count));
         var names = new System.Windows.Controls.Primitives.UniformGrid { Columns = familyCount };

@@ -8,6 +8,10 @@ public static class BackupService
 {
     static readonly Dictionary<string, int> Limits = new(StringComparer.Ordinal)
     { ["game.json"] = 4 * 1024 * 1024, ["settings.json"] = 65536, ["results.json"] = 16 * 1024 * 1024, ["background.png"] = 32 * 1024 * 1024 };
+    static BackupService()
+    {
+        for(int i=1;i<=5;i++) Limits[$"slot-{i}.json"]=4*1024*1024;
+    }
     sealed record Manifest(int Version, Dictionary<string, string> Hashes);
 
     public static void Export(string directory, string destination)
@@ -41,13 +45,14 @@ public static class BackupService
     public static string Import(string source, string directory, IReadOnlyList<Layout> layouts, Action<string> validateImage)
     {
         string stage = Path.Combine(directory, "Backups", Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(stage);
-        string incoming = Path.Combine(stage, "incoming"); Directory.CreateDirectory(incoming);
+
+        using var staging = new Staging();
+        string incoming = staging.Path;
         using (var input = File.OpenRead(source))
         {
-            if (input.Length > 54L * 1024 * 1024) throw new InvalidDataException("Archive exceeds size limit.");
+            if (input.Length > 74L * 1024 * 1024) throw new InvalidDataException("Archive exceeds size limit.");
             using var zip = new ZipArchive(input, ZipArchiveMode.Read);
-            if (zip.Entries.Count > 5 || zip.Entries.Count == 0 || zip.Entries.Select(e => e.FullName).Distinct().Count() != zip.Entries.Count)
+            if (zip.Entries.Count > Limits.Count + 1 || zip.Entries.Count == 0 || zip.Entries.Select(e => e.FullName).Distinct().Count() != zip.Entries.Count)
                 throw new InvalidDataException("Invalid archive entries.");
             var metadata = zip.GetEntry("manifest.json") ?? throw new InvalidDataException("Missing backup manifest.");
             if (metadata.Length > 4096) throw new InvalidDataException();
@@ -82,6 +87,11 @@ public static class BackupService
             }
         }
         string gamePath = Path.Combine(incoming, "game.json"), settingsPath = Path.Combine(incoming, "settings.json");
+        for(int i=1;i<=5;i++)
+        {
+            string slot=Path.Combine(incoming,$"slot-{i}.json");
+            if(File.Exists(slot) && !Storage.Load(slot,layouts,out _))throw new InvalidDataException("Invalid slot.");
+        }
         if (File.Exists(gamePath) && !Storage.Load(gamePath, layouts, out _)) throw new InvalidDataException("Invalid saved game.");
         _ = ResultStore.Load(Path.Combine(incoming, "results.json"));
         if (File.Exists(settingsPath))
@@ -89,7 +99,7 @@ public static class BackupService
             var prefs = JsonSerializer.Deserialize<Preferences>(Storage.ReadBounded(settingsPath, 65536), Storage.Json) ?? throw new InvalidDataException();
             if (prefs.Language is not ("pl" or "en") || prefs.Theme is not ("light" or "dark" or "contrast")
                 || prefs.Background is not ("felt" or "wood" or "forest" or "paper" or "minimal" or "custom")
-                || !Catalog.Sets.Contains(prefs.Set) || !layouts.Any(l => l.Id == prefs.Layout)
+                || !Catalog.Sets.Contains(prefs.Set) || (!layouts.Any(l => l.Id == prefs.Layout) && Workshop.Decode(prefs.Layout)==null) || prefs.Designs == null || prefs.Designs.Count > 64 || prefs.Designs.Any(id=>Workshop.Decode(id)==null)
                 || !double.IsFinite(prefs.Volume) || prefs.Volume is < 0 or > 1 || !double.IsFinite(prefs.Zoom) || prefs.Zoom is < 1 or > 3)
                 throw new InvalidDataException("Invalid settings.");
             if (prefs.Background == "custom" && !File.Exists(Path.Combine(incoming, "background.png"))) throw new InvalidDataException("Missing custom background.");
@@ -119,6 +129,16 @@ public static class BackupService
             throw;
         }
         return previous;
+    }
+    sealed class Staging : IDisposable
+    {
+        readonly DirectoryInfo folder=Directory.CreateTempSubdirectory("QuietMahjong-");
+        public string Path => folder.FullName;
+        public void Dispose()
+        {
+            try { foreach(var file in folder.GetFiles()) file.Delete(); folder.Delete(); }
+            catch(Exception ex) when(ex is IOException or UnauthorizedAccessException) { }
+        }
     }
     static void CopyAtomic(string source, string destination)
     {

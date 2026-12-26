@@ -13,6 +13,8 @@ public sealed class GameState
     public Guid GameId { get; set; } = Guid.NewGuid();
     public string LayoutId { get; set; } = "glade";
     public string SetId { get; set; } = "geometry";
+    public bool Zen { get; set; }
+    public int? ShuffleSize { get; set; }
     public int Seed { get; set; }
     public List<Position> Positions { get; set; } = [];
     public Dictionary<int, Symbol> Initial { get; set; } = [];
@@ -90,6 +92,10 @@ public static class Rules
 public static class Catalog
 {
     public static readonly string[] Sets = ["geometry", "nature", "classic", "jade"];
+    static readonly Lazy<Dictionary<string,int>> counts = new(() =>
+        LoadLayouts(Path.Combine(AppContext.BaseDirectory, "Assets", "layouts.json")).ToDictionary(l => l.Id,l => l.Count));
+    public static int CountFor(string? id) => id == null ? 0 :
+        counts.Value.TryGetValue(id,out int count) ? count : Workshop.Decode(id)?.Count ?? 0;
     public static List<Layout> LoadLayouts(string path)
     {
         var layouts = JsonSerializer.Deserialize<List<Layout>>(File.ReadAllText(path), Storage.Json) ?? throw new InvalidDataException();
@@ -204,7 +210,7 @@ public static class Generator
         if (result == null) return false;
         state.Tiles = result.Value.Tiles;
         state.Solution = result.Value.Solution;
-        state.ShuffleUsed = true;
+        state.ShuffleSize = active.Count; state.ShuffleUsed = true;
         state.Moves.Clear(); // Undo never crosses a shuffle boundary or restores its allowance.
         return true;
     }
@@ -227,6 +233,12 @@ public sealed class Preferences
     public bool ReducedMotion { get; set; }
     public bool Labels { get; set; } = true;
     public double Zoom { get; set; } = 1;
+    public bool Zen { get; set; }
+    public bool Ambience { get; set; }
+    public int Started { get; set; }
+    public List<string> Designs { get; set; } = [];
+    public bool LargeTiles { get; set; }
+    public int HintMode { get; set; }
     public bool CheckUpdates { get; set; } = true;
 }
 
@@ -240,7 +252,7 @@ public static class Storage
         return reader.ReadToEnd();
     }
     public static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true, WriteIndented = true };
-    public static void Atomic<T>(string path, T value)
+    public static void Atomic<T>(string path, T value, long limit = long.MaxValue)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(path))!);
         string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -248,7 +260,9 @@ public static class Storage
         {
             using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
             {
-                JsonSerializer.Serialize(stream, value, Json); stream.Flush(true);
+                JsonSerializer.Serialize(stream, value, Json);
+                if (stream.Length > limit) throw new InvalidDataException("Data file exceeds the size limit.");
+                stream.Flush(true);
             }
             File.Move(temp, path, true);
         }
@@ -258,15 +272,15 @@ public static class Storage
     {
         state = null;
         try { return Validate(JsonSerializer.Deserialize<GameState>(ReadBounded(path), Json), layouts, out state); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { return false; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidDataException) { return false; }
     }
     public static bool Validate(GameState? s, IReadOnlyList<Layout> layouts, out GameState? state)
     {
         state = null;
         try
         {
-            if (s == null || s.Version != 1 || s.GameId == Guid.Empty || !Catalog.Sets.Contains(s.SetId) || !GameTime.Valid(s.Seconds) || s.Hints < 0 || s.UndoCount < 0) return false;
-            var layout = layouts.SingleOrDefault(l => l.Id == s.LayoutId);
+            if (s == null || s.Version is not (1 or 2) || s.GameId == Guid.Empty || !Catalog.Sets.Contains(s.SetId) || !GameTime.Valid(s.Seconds) || s.Hints < 0 || s.UndoCount < 0) return false;
+            var layout = layouts.SingleOrDefault(l => l.Id == s.LayoutId) ?? Workshop.Decode(s.LayoutId);
             if (layout == null || !s.Positions.SequenceEqual(layout.Positions)) return false;
             Rules.Validate(new(s.LayoutId, s.Positions.Count, s.Positions));
             if (s.Initial.Count != layout.Count || s.Initial.Keys.Any(id => !layout.Positions.Any(p => p.Id == id))) return false;
@@ -279,6 +293,12 @@ public static class Storage
             if (s.Tiles.Values.GroupBy(x => x.Id).Any(g => !deck.TryGetValue(g.Key, out int count) || g.Count() > count)) return false;
             if (!s.ShuffleUsed && s.Tiles.Any(p => s.Initial[p.Key] != p.Value)) return false;
             if (!Generator.Replay(new GameState { Positions = s.Positions, Tiles = new(s.Initial) }, s.InitialSolution)) return false;
+            if (s.Zen && (s.Family != null || s.ChallengeDate!=null || s.Seconds!=0)) return false;
+            if (s.Solution == null || s.Solution.Count>72 || s.Solution.Any(p=>p==null)) return false;
+            if (s.Version == 2 && (s.ShuffleUsed != s.ShuffleSize.HasValue ||
+                s.ShuffleSize is < 2 || s.ShuffleSize > layout.Count ||
+                s.Tiles.Count + 2 * s.Moves.Count != (s.ShuffleSize ?? layout.Count) ||
+                (s.Tiles.Count == 0) != s.CompletedAt.HasValue)) return false;
             if (!GameActions.ValidHistory(s)) return false;
             if (s.Family != null && (!s.Family.Valid((s.Initial.Count - s.Tiles.Count) / 2) || s.UndoCount != 0)) return false;
             if (s.CompletedAt is { } completed && (completed == default || s.Tiles.Count != 0)) return false;

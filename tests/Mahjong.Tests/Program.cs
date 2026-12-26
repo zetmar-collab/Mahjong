@@ -22,7 +22,7 @@ GameState G(List<Position> p,params (int,Symbol)[] t)=>new(){Positions=p,Tiles=t
 string Signature(IEnumerable<Symbol> symbols)=>string.Join("|",symbols.GroupBy(s=>s.Id).OrderBy(g=>g.Key).Select(g=>g.Key+":"+g.Count()));
 GameState Clone(GameState g)=>JsonSerializer.Deserialize<GameState>(JsonSerializer.Serialize(g,Storage.Json),Storage.Json)!;
 
-Test("Layouts: size, uniqueness, same-layer intersections and complete support",()=>{layouts=Catalog.LoadLayouts(Path.Combine(assets,"layouts.json"));Check(layouts.Count==8);Check(layouts.Select(l=>l.Count).SequenceEqual(new[]{36,72,108,144,144,144,144,144}));});
+Test("Layouts: size, uniqueness, same-layer intersections and complete support",()=>{layouts=Catalog.LoadLayouts(Path.Combine(assets,"layouts.json"));Check(layouts.Count==10);Check(layouts.Select(l=>l.Count).SequenceEqual(new[]{36,72,108,144,144,144,144,144,72,72}));});
 Test("Covered tile, partial overlap and multiple covering tiles",()=>{
  var p=new Position(0,0,0,0);var q=new Position(1,1,1,1);Check(!Rules.Free(p,[p,q]));Check(Rules.Free(p,[p,new(1,2,0,1)]));
  Check(!Rules.Free(p,[p,new(1,-1,0,1),new(2,1,0,1)]));Check(!Rules.Free(p,[p,new(1,.5,1.5,2)]));
@@ -50,7 +50,7 @@ Test("Invalid layout rejected",()=>{
  foreach(var l in new[]{new Layout("bad",2,[new(0,0,0,0),new(0,2,0,0)]),new Layout("bad",2,[new(0,0,0,0),new(1,1,0,0)]),new Layout("bad",2,[new(0,0,0,0),new(1,8,0,1)])}){
  bool rejected=false;try{Rules.Validate(l);}catch(InvalidDataException){rejected=true;}Check(rejected);}
 });
-Test("640 complete generated solutions: eight layouts x four decks x 20 fixed seeds",()=>{
+Test("800 complete generated solutions: ten layouts x four decks x 20 fixed seeds",()=>{
  foreach(var l in layouts)foreach(var set in Catalog.Sets)foreach(int seed in Enumerable.Range(0,20)){
  var game=Generator.New(l,set,seed*7919);Check(Generator.Replay(game,game.Solution),$"{l.Id}/{set}/{seed}");solutions++;
  var again=Generator.New(l,set,seed*7919);Check(JsonSerializer.Serialize(game.Tiles)==JsonSerializer.Serialize(again.Tiles),"Seed reproducibility");
@@ -199,13 +199,13 @@ Test("Backup rejects path traversal, checksum damage and invalid saves before re
 
 Test("New expert layouts have deeper geometry and narrower openings",()=>{
  int oldDepth=layouts.Take(6).Max(l=>l.Positions.Max(p=>p.Z));
- foreach(var layout in layouts.Skip(6)){Check(layout.Count==144 && layout.Positions.Max(p=>p.Z)>oldDepth);Check(layout.Positions.Count(p=>Rules.Free(p,layout.Positions))<=4);}
+ foreach(var layout in layouts.Where(l=>l.Id is "pagoda" or "citadel")){Check(layout.Count==144 && layout.Positions.Max(p=>p.Z)>oldDepth);Check(layout.Positions.Count(p=>Rules.Free(p,layout.Positions))<=4);}
  Check(layouts.Single(l=>l.Id=="pagoda").Positions.Max(p=>p.Z)==7);
  Check(layouts.Single(l=>l.Id=="citadel").Positions.Max(p=>p.Z)==5);
 });
 Test("Traditional jade deck preserves classic identities and save compatibility",()=>{
  Check(Catalog.Deck("jade",144).SequenceEqual(Catalog.Deck("classic",144)));
- var game=Generator.New(layouts[^1],"jade",19);Check(Storage.Validate(Clone(game),layouts,out _));
+ var game=Generator.New(layouts.Single(l=>l.Id=="pagoda"),"jade",19);Check(Storage.Validate(Clone(game),layouts,out _));
  var decoded=DealCode.Decode(DealCode.Encode(game),layouts);Check(decoded.SetId=="jade" && Generator.Replay(decoded,decoded.Solution));
 });
 Test("Family turns, passing, invalid moves, scoring, persistence and replay",()=>{
@@ -233,6 +233,77 @@ Test("Family result history retains points and separates game modes",()=>{
  }finally{if(Directory.Exists(directory))Directory.Delete(directory,true);}
 });
 Test("Indexed generator preserves version-1 seeded paths",()=>GeneratorCompatibility.Verify(layouts));
+Test("Oversized saves, bounded writes and incomplete new history",()=>{
+ var dir=Directory.CreateTempSubdirectory();var file=Path.Combine(dir.FullName,"game.json");
+ try{
+ using(var f=File.Create(file)) f.SetLength(4194305);
+ Check(!Storage.Load(file,layouts,out _));
+ File.WriteAllText(file,"previous");try{Storage.Atomic(file,"too long",3);}catch(InvalidDataException){}
+ Check(File.ReadAllText(file)=="previous");
+ var g=Generator.New(layouts[0],"nature",3);g.Version=2;
+ Check(Storage.Validate(g,layouts,out _));g.Tiles.Clear();g.CompletedAt=DateTimeOffset.UtcNow;
+ Check(!Storage.Validate(g,layouts,out _));
+ }finally{dir.Delete(true);}
+});
+Test("Tournament rotation, no bonus for hints, cumulative scores",()=>{
+ var f=FamilyMatch.Create(["A","B"]);f.Competitive=true;f.Rounds=3;
+ f.AwardPair(2,5); f.AssistedTurn=true; f.AwardPair(3,8);
+ Check(f.Players[0].Points==17 && f.Players[1].Points==10);
+ var n=f.NextRound();Check(n.Turn==1 && n.Round==2 && n.Valid(0) && n.Standings.SequenceEqual(new[]{17,10}));
+});
+Test("Hints preserve live state and expert uses a winning path",()=>{
+ var g=Generator.New(layouts[0],"nature",20);var before=JsonSerializer.Serialize(g);
+ Check(Coaching.Expert(g)==g.Solution[0]);Check(Rules.Pairs(g).Contains(Coaching.Strategic(g,Rules.Pairs(g))));
+ Check(before==JsonSerializer.Serialize(g));
+});
+Test("Custom layouts survive codes, saves and result validation",()=>{
+ var id=Workshop.Encode([0,1,6,9,83,95]);var l=Workshop.Decode(id)!;
+ Check(l.Count==6 && Workshop.Decode(Workshop.Encode([1]))==null);
+ var g=Generator.New(l,"jade",5);Check(Storage.Validate(g,layouts,out _));
+ Check(DealCode.Decode(DealCode.Encode(g),layouts).LayoutId==id && Catalog.CountFor(id)==6);
+});
+Test("Archive preserves older results and keeps the recent half",()=>{
+ var dir=Directory.CreateTempSubdirectory();var file=Path.Combine(dir.FullName,"results.json");
+ try{
+ var rows=Enumerable.Range(0,4).Select(i=>new GameResult(Guid.NewGuid(),"",DateTimeOffset.UtcNow.AddDays(-i),"glade","nature",36,1,0,false,2)).ToList();
+ Storage.Atomic(file,rows);var archive=ResultStore.ArchiveOldest(file)!;
+ Check(ResultStore.Load(file).Concat(ResultStore.Load(archive)).SequenceEqual(rows));
+ }finally{dir.Delete(true);}
+});
+Test("Large multilingual family history cannot cross the read limit",()=>{
+ var dir=Directory.CreateTempSubdirectory();var file=Path.Combine(dir.FullName,"results.json");
+ try{
+ var g=Generator.New(layouts[0],"nature",20);
+ g.Family=FamilyMatch.Create(Enumerable.Range(1,4).Select(i=>new string('Ł',23)+i));
+ foreach(var p in g.Solution) Check(GameActions.Remove(g,p.A,p.B));
+ var row=new GameResult(Guid.NewGuid(),"",DateTimeOffset.UtcNow,"glade","nature",36,0,0,false,20,FamilyPlayers:g.Family.Players);
+ int size=JsonSerializer.SerializeToUtf8Bytes(new[]{row,row},Storage.Json).Length-JsonSerializer.SerializeToUtf8Bytes(new[]{row},Storage.Json).Length;
+ int count=(16777216-3)/size;
+ Storage.Atomic(file,Enumerable.Range(0,count).Select(i=>row with {GameId=Guid.NewGuid()}).ToList());
+ long original=new FileInfo(file).Length; Check(original<=16777216 && count<20000);
+ bool rejected=false;try{ResultStore.SaveFinished(file,g,"",automatic:true);}catch(InvalidDataException){rejected=true;}
+ Check(rejected && new FileInfo(file).Length==original && ResultStore.Load(file).Count==count);
+ }finally{dir.Delete(true);}
+});
+Test("Five slots, repeated backup restore and invalid slot rejection",()=>{
+ var dir=Directory.CreateTempSubdirectory();var source=dir.FullName;var target=Path.Combine(source,"target");var zip=Path.Combine(source,"test.zip");
+ try{
+ var g=Generator.New(layouts[1],"nature",22);
+ for(int i=1;i<=5;i++) Storage.Atomic(Path.Combine(source,$"slot-{i}.json"),g);
+ BackupService.Export(source,zip);
+ for(int i=0;i<2;i++)BackupService.Import(zip,target,layouts,_=>{});
+ var saved=Path.Combine(target,"slot-5.json");Check(Storage.Load(saved,layouts,out var old) && old!.GameId==g.GameId);
+ File.WriteAllText(Path.Combine(source,"slot-5.json"),"broken");BackupService.Export(source,zip);
+ bool refused=false;try{BackupService.Import(zip,target,layouts,_=>{});}catch(InvalidDataException){refused=true;}
+ Check(refused && Storage.Load(saved,layouts,out _));
+ }finally{dir.Delete(true);}
+});
+Test("Competitive streak resets when passing",()=>{
+ var f=FamilyMatch.Create(["A","B"]);f.Competitive=true;
+ for(int i=0;i<6;i++) f.AwardPair(0,20*(i+1));
+ Check(f.Players.All(p=>p.Points==39 && p.Streak==3));
+ f.Pass();Check(f.Players[0].Streak==0 && f.Players[1].Streak==3);
+});
 UpdateTests.Register(Test);
 
 Console.WriteLine($"RESULT: {passed} suites passed, {failed} failed, {solutions} full solutions replayed, {watch.Elapsed.TotalSeconds:F2}s");

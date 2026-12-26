@@ -40,7 +40,7 @@ public static class DealCode
             using var reader = new BinaryReader(stream, Encoding.UTF8);
             if (reader.ReadByte() != 1) throw new InvalidDataException();
             string layoutId = reader.ReadString();
-            var layout = layouts.Single(l => l.Id == layoutId);
+            var layout = layouts.SingleOrDefault(l => l.Id == layoutId) ?? Workshop.Decode(layoutId) ?? throw new InvalidDataException();
             string set = reader.ReadString(); int seed = reader.ReadInt32();
             var positions = layout.Positions.OrderBy(p => p.Id).ToArray();
             if (reader.ReadByte() != positions.Length) throw new InvalidDataException();

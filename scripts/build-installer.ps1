@@ -1,6 +1,8 @@
 param(
     [string]$CompilerPath,
-    [switch]$SkipPublish
+    [switch]$SkipPublish,
+    [string]$SigningThumbprint,
+    [uri]$TimestampServer
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
@@ -24,10 +26,22 @@ if (!$CompilerPath -or !(Test-Path -LiteralPath $CompilerPath)) {
 [xml]$project = Get-Content -LiteralPath $projectFile -Raw
 $version = @($project.Project.PropertyGroup.Version | Where-Object { $_ })[0]
 if ($version -notmatch '^\d+\.\d+\.\d+(\.\d+)?$') { throw 'Invalid application version.' }
+$publisherPin = ""
+if ($SigningThumbprint) {
+    if ($SkipPublish -or !$TimestampServer -or $TimestampServer.Scheme -notin @("http","https")) { throw "Signing requires a fresh publish and a timestamp server." }
+    $cert = Get-ChildItem Cert:/CurrentUser/My -CodeSigningCert | Where-Object { $_.Thumbprint -eq $SigningThumbprint -and $_.HasPrivateKey }
+    if (!$cert -or !$cert.Verify()) { throw "A trusted publisher certificate is required." }
+    $publisherPin = $cert.GetCertHashString([Security.Cryptography.HashAlgorithmName]::SHA256)
+}
+function Set-MahjongSignature([string]$Path) {
+    $signature = Set-AuthenticodeSignature -LiteralPath $Path -Certificate $cert -HashAlgorithm SHA256 -TimestampServer $TimestampServer.AbsoluteUri
+    if ($signature.Status -ne 'Valid' -or !$signature.TimeStamperCertificate) { throw "Publisher signature or timestamp failed" }
+}
 if (!$SkipPublish) {
-    dotnet publish $projectFile -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None -o $releaseFolder
+    dotnet publish $projectFile -c Release -r win-x64 --self-contained true -p:PublishSingleFile=false -p:DebugType=None "-p:PublisherSha256=$publisherPin" -o $releaseFolder
     if ($LASTEXITCODE -ne 0) { throw 'Publishing failed.' }
 }
+if ($SigningThumbprint) { Set-MahjongSignature (Join-Path $releaseFolder 'Mahjong.exe') }
 foreach ($required in @('Mahjong.exe','Mahjong.dll','coreclr.dll','PresentationFramework.dll','Assets/layouts.json','Assets/pl.json','Assets/en.json')) {
     if (!(Test-Path -LiteralPath (Join-Path $releaseFolder $required))) { throw "Missing payload file: $required" }
 }
@@ -56,6 +70,7 @@ $compilerArgs = @('/Q',('/DAppVersion='+$version),('/DPayloadDir='+$payloadFolde
 if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
 $setup = Join-Path $outputFolder "Mahjong-Solitaire-$version-Setup-x64.exe"
 if (!(Test-Path -LiteralPath $setup)) { throw 'Setup was not produced.' }
+if ($SigningThumbprint) { Set-MahjongSignature $setup }
 $hash = (Get-FileHash -LiteralPath $setup -Algorithm SHA256).Hash.ToLower()
 Set-Content -LiteralPath ($setup+'.sha256') -Encoding ascii -Value ($hash+'  '+[IO.Path]::GetFileName($setup))
 $buildInfo = [pscustomobject]@{Version=$version;Setup=$setup;BuildFolder=$buildFolder;Payload=$payloadFolder;SHA256=$hash;Files=$manifest.Count;Compiler=$CompilerPath}

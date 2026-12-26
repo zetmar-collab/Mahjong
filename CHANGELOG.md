@@ -1,5 +1,19 @@
 # Changelog
 
+## Mahjong Solitaire 2.0.0 • Windows x64
+
+Wybierz **Profile i zapisy** w menu. Profil Domowy korzysta z dotychczasowych plików. Każdy nowy profil ma oddzielne ustawienia, historię, automatyczny zapis i pięć ręcznych zapisów. Po uruchomieniu gra otwiera profil Domowy. Wznawianie miejsca zapisu nie usuwa jego zawartości.
+
+- **Nowa gra → Edytor plansz** pozwala zaznaczyć od 2 do 96 pól na jednej warstwie. Układ wymaga parzystej liczby płytek i potwierdzonego rozwiązania. Profil przechowuje do 64 projektów. Kod MJ1 obejmuje geometrię nowych układów.
+- **Rodzinnie** zachowuje tryb klasyczny. Rywalizacja daje 10 punktów za parę, dodatkowe 2 za samodzielny ruch, po 1 za każdą nowo uwolnioną płytkę (do 5) i 3 za ruch w ciągu 10 sekund. Od trzeciej kolejnej samodzielnej pary gracz otrzymuje 3 punkty za serię. Podpowiedź lub tasowanie wyłącza premię w tej turze. Oddanie kolejki przerywa serię. Turniej ma 3 lub 5 rund ze zmianą pierwszego gracza. Kliknij Następna runda na ekranie zwycięstwa.
+- **Ustawienia** oferują podpowiedzi zwykłe, strategiczne i eksperckie. Ekspert próbuje znaleźć pełne rozwiązanie. Po przekroczeniu budżetu wyszukiwania pojawia się oznaczona sugestia strategiczna. Zen dotyczy nowych rozgrywek solo poza wyzwaniami. Zegar i rekordy są wtedy wyłączone. Opcjonalnie włącz szum deszczu i początkowe powiększenie 150%.
+- **Kalendarz** otwiera dzisiejsze i wcześniejsze wyzwania. Medale przysługują za 7, 15 i wszystkie dni miesiąca. **Statystyki** pokazują ukończone partie, odznaki i wyniki rodzinne. W starszych danych znamy tylko zakończone gry.
+- **Zapisane wyniki** pozwalają przenieść starszą połowę historii do osobnego pliku w katalogu History profilu i otwierać archiwa do odczytu. Statystyki obejmują aktywną historię. Archiwizacja rozpoczyna nowy okres obliczania skuteczności.
+- **Kopia zapasowa** obejmuje aktywny profil z pięcioma miejscami zapisu, bez pozostałych profili i wcześniejszych archiwów. Wykonaj kopię przed pierwszym użyciem 2.0. Wersja 2.0 czyta zapisy 1.x. Starsze aplikacje nie obsłużą nowych zapisów v2. ZIP i instalacja korzystają ze wspólnego katalogu danych.
+- Lokalna wersja bez certyfikatu pozwala sprawdzać dostępność aktualizacji. Wymaga ręcznej instalacji. W wydaniu z przypisanym certyfikatem instalator przechodzi weryfikację SHA-256, podpisu Windows i certyfikatu wydawcy.
+
+
+
 ## 1.3.0 — 2026-11-15
 
 - Aktualizacje z publicznych wydań GitHuba: sprawdzanie przy starcie i co sześć godzin, powiadomienie bez przerywania gry oraz ręczne sprawdzanie w ustawieniach. Pobieranie i instalacja wymagają decyzji gracza; instalator jest sprawdzany sumą SHA-256, a postęp zapisywany przed zamknięciem gry.

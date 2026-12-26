@@ -8,6 +8,7 @@ namespace Mahjong.App;
 internal sealed class SaveQueue(Action<Exception> failed)
 {
     readonly object gate = new();
+    readonly HashSet<string> errors = [];
     Task pending = Task.CompletedTask;
     public void Enqueue<T>(string path, T data)
     {
@@ -16,9 +17,9 @@ internal sealed class SaveQueue(Action<Exception> failed)
         lock (gate)
             pending = pending.ContinueWith(_ =>
             {
-                try { Storage.Atomic(path, snapshot); }
-                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { failed(ex); }
+                try { Storage.Atomic(path, snapshot, Path.GetFileName(path) == "game.json" ? 4194304 : 65536); lock (gate) errors.Remove(path); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException) { lock (gate) errors.Add(path); failed(ex); }
             }, CancellationToken.None, TaskContinuationOptions.None, TaskScheduler.Default);
     }
-    public void Flush() { Task current; lock (gate) current = pending; current.GetAwaiter().GetResult(); }
+    public bool Flush() { Task current; lock (gate) current = pending; current.GetAwaiter().GetResult(); lock (gate) return errors.Count == 0; }
 }

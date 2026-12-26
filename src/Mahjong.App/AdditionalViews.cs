@@ -61,22 +61,21 @@ public partial class MainWindow
         var close = Button(T("back"), () => dialog.Close()); close.IsCancel = true; panel.Children.Add(close);
         dialog.Content = panel; dialog.ShowDialog();
     }
-    void ExportData()
+    async void ExportData()
     {
         if (Vm.Busy) return;
         var dialog = new SaveFileDialog { Title = T("exportData"), Filter = "Mahjong backup (*.mahjongbackup)|*.mahjongbackup", FileName = "Mahjong-" + DateTime.Now.ToString("yyyy-MM-dd") + ".mahjongbackup" };
         if (dialog.ShowDialog(this) != true) return;
         try
         {
-            Vm.Tick();
-            Vm.FlushSaves();
-            if (Vm.Game != null) Storage.Atomic(Vm.SavePath, Vm.Game);
-            Storage.Atomic(Path.Combine(Vm.DataDirectory, "settings.json"), Vm.Preferences);
-            BackupService.Export(Vm.DataDirectory, dialog.FileName); Vm.SetStatus("exported");
+            ContentArea.IsEnabled=false;
+            var file=dialog.FileName;
+            await Vm.RunFileAction(()=>BackupService.Export(Vm.DataDirectory, file)); Vm.SetStatus("exported");
         }
         catch (Exception ex) when (DataError(ex)) { Vm.SetStatus("backupError"); }
+        finally { ContentArea.IsEnabled=true; }
     }
-    void ImportData()
+    async void ImportData()
     {
         if (Vm.Busy) return;
         var dialog = new OpenFileDialog { Title = T("importData"), Filter = "Mahjong backup (*.mahjongbackup)|*.mahjongbackup", CheckFileExists = true };
@@ -84,26 +83,59 @@ public partial class MainWindow
         if (MessageBox.Show(this, T("importConfirm"), T("importData"), MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
         try
         {
-            Vm.Tick();
-            Vm.FlushSaves();
-            if (Vm.Game != null) Storage.Atomic(Vm.SavePath, Vm.Game);
-            Storage.Atomic(Path.Combine(Vm.DataDirectory, "settings.json"), Vm.Preferences);
-            BackupService.Import(dialog.FileName, Vm.DataDirectory, Vm.Layouts, path =>
+            ContentArea.IsEnabled=false;
+            var file=dialog.FileName;
+            await Vm.RunFileAction(()=>BackupService.Import(file, Vm.DataDirectory, Vm.Layouts, path =>
             {
                 var candidate = new CustomBackground(Path.GetDirectoryName(path)!);
                 if (!candidate.Load()) throw new InvalidDataException("Invalid background.");
-            });
+            }));
             var previous = Vm;
             var next = new GameViewModel(previous.DataDirectory);
             previous.BoardChanged -= DrawBoard; previous.ScreenChanged -= RenderScreen; previous.Close(false);
             Vm = next; DataContext = Vm; Vm.BoardChanged += DrawBoard; Vm.ScreenChanged += RenderScreen;
-            Vm.SetStatus("imported"); ApplyTheme(); RenderScreen();
+            archiveRows=null; Vm.SetStatus("imported"); ApplyTheme(); RenderScreen();
         }
         catch (Exception ex) when (DataError(ex)) { Vm.SetStatus("backupError"); }
+        finally { ContentArea.IsEnabled=true; }
     }
     static bool DataError(Exception ex) => ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or InvalidDataException or ArgumentException or System.Runtime.InteropServices.COMException;
 
-    sealed record ResultRow(string Summary, string Details, string Metadata);
+    List<GameResult>? archiveRows;
+    async void ArchiveResults()
+    {
+        if (Vm.Busy || MessageBox.Show(L("Przenieść starszą połowę historii do osobnego archiwum tego profilu? Archiwa nie wchodzą do kopii .mahjongbackup.","Move the older half to a separate profile archive? Archives are excluded from .mahjongbackup."),Title,
+            MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes) return;
+        try
+        {
+            ContentArea.IsEnabled=false;
+            await Vm.RunFileAction(()=>ResultStore.ArchiveOldest(Vm.ResultsPath));
+            Vm.LoadResults(); Vm.Preferences.Started=Vm.Results.Count+(Vm.Game?.Tiles.Count>0?1:0);
+            Vm.SavePreferences(); Vm.SetStatus("ready"); RenderScreen();
+        }
+        catch(Exception ex) when(DataError(ex)){Vm.SetStatus("resultSaveError");}
+        finally {ContentArea.IsEnabled=true;}
+    }
+    async void ReadArchive()
+    {
+        var dialog=new OpenFileDialog{InitialDirectory=Path.Combine(Vm.DataDirectory,"History"),Filter="JSON (*.json)|*.json"};
+        if(Vm.Busy || dialog.ShowDialog(this)!=true)return;
+        try
+        {
+            var path=dialog.FileName;
+            ContentArea.IsEnabled=false;
+            archiveRows=await Task.Run(()=>ResultStore.Load(path));RenderScreen();
+        }
+        catch(Exception ex) when(DataError(ex)){Vm.SetStatus("resultsLoadError");}
+        finally {ContentArea.IsEnabled=true;}
+    }
+    sealed class ResultRow(Func<(string Summary,string Details,string Metadata)> format)
+    {
+        readonly Lazy<(string Summary,string Details,string Metadata)> value=new(format);
+        public string Summary=>value.Value.Summary;
+        public string Details=>value.Value.Details;
+        public string Metadata=>value.Value.Metadata;
+    }
     void RenderResults()
     {
         var root = new Grid { Margin = new(24, 4, 24, 12) };
@@ -119,9 +151,9 @@ public partial class MainWindow
         var daily = new CheckBox { Content = T("dailyOnly"), IsChecked = dailyOnly, Margin = new(12), Foreground = R("Text") };
         daily.Checked += (_, _) => { dailyOnly = true; RenderScreen(); }; daily.Unchecked += (_, _) => { dailyOnly = false; RenderScreen(); }; filters.Children.Add(daily);
         header.Children.Add(filters);
-        var rows = ResultQuery.Filter(Vm.Results, resultLayout, resultSet, resultHelp, resultOrder, dailyOnly, resultMode).ToList();
+        var rows = ResultQuery.Filter(archiveRows ?? Vm.Results, resultLayout, resultSet, resultHelp, resultOrder, dailyOnly, resultMode).ToList();
         // Records are compared only within the same layout, set and help category.
-        var records = rows.GroupBy(r => (r.LayoutId, r.SetId, Help: ResultQuery.Assisted(r), Family: r.FamilyPlayers != null))
+        var records = rows.Where(r=>!r.Zen).GroupBy(r => (r.LayoutId, r.SetId, Help: ResultQuery.Assisted(r), Family: r.FamilyPlayers != null))
             .ToDictionary(g => g.Key, g => g.Min(r => r.Seconds));
         header.Children.Add(Text(rows.Count == 0 ? T("noResults") : T("resultsHelp"), 13, "Muted")); root.Children.Add(header);
         var culture = CultureInfo.GetCultureInfo(Vm.Text.Language == "pl" ? "pl-PL" : "en-GB");
@@ -138,15 +170,23 @@ public partial class MainWindow
             text.SetResourceReference(TextBlock.ForegroundProperty,property=="Metadata"?"Muted":"Text");
         }
         template.VisualTree = stack; list.ItemTemplate = template;
-        list.ItemsSource = rows.Select(r => new ResultRow(
-            (r.FamilyPlayers != null ? T("familyFilter") + " · " + string.Join(" / ", r.FamilyPlayers.Select(p => p.Name + ": " + p.Points)) : string.IsNullOrWhiteSpace(r.Player) ? T("playerDefault") : r.Player) + " · " + GameTime.Format(r.Seconds)
-                + (r.Seconds == records[(r.LayoutId, r.SetId, ResultQuery.Assisted(r), r.FamilyPlayers != null)] ? " · " + T("record") : ""),
-            T(r.LayoutId) + " / " + T(r.SetId) + " · " + T(ResultQuery.Assisted(r) ? "assisted" : "unassisted"),
+        list.ItemsSource = rows.Select(r => new ResultRow(()=>(
+            (r.FamilyPlayers != null ? T("familyFilter") + " · " + string.Join(" / ", r.FamilyPlayers.Select(p => p.Name + ": " + p.Points)) : string.IsNullOrWhiteSpace(r.Player) ? T("playerDefault") : r.Player) + " · " + (r.Zen ? "Zen" : GameTime.Format(r.Seconds))
+                + (!r.Zen && r.Seconds == records[(r.LayoutId, r.SetId, ResultQuery.Assisted(r), r.FamilyPlayers != null)] ? " · " + T("record") : ""),
+            (r.Rounds>1 ? T("rounds")+" "+r.Round+"/"+r.Rounds+" · "+string.Join(" / ",r.Standings ?? [])+" · " : "") + T(r.LayoutId) + " / " + T(r.SetId) + " · " + T(ResultQuery.Assisted(r) ? "assisted" : "unassisted"),
             r.FinishedAt.ToLocalTime().ToString("g", culture) + " · " + T("hints") + ": " + r.Hints + " · " + T("undo") + ": " + r.UndoCount
-                + " · " + T("shuffleUsed") + ": " + T(r.ShuffleUsed ? "yes" : "no") + (r.ChallengeDate == null ? "" : " · " + T("daily") + " " + r.ChallengeDate))).ToArray();
+                + " · " + T("shuffleUsed") + ": " + T(r.ShuffleUsed ? "yes" : "no") + (r.ChallengeDate == null ? "" : " · " + T("daily") + " " + r.ChallengeDate)))).ToArray();
         Grid.SetRow(list, 1); root.Children.Add(list);
         var footer = new StackPanel(); var status = Text("", 13, "Muted"); Bind(status, TextBlock.TextProperty, nameof(Vm.Status)); footer.Children.Add(status);
-        var back=Button(T("back"), () => Vm.Navigate(Vm.Game?.Tiles.Count == 0 ? "game" : "menu"));back.HorizontalAlignment=HorizontalAlignment.Right;footer.Children.Add(back); Grid.SetRow(footer, 2); root.Children.Add(footer); ContentArea.Children.Add(root);
+        var buttons=new WrapPanel{HorizontalAlignment=HorizontalAlignment.Right};
+        if (archiveRows==null)
+        {
+            if(Vm.Results.Count>=2)buttons.Children.Add(Button(L("Archiwizuj starsze","Archive older results"),ArchiveResults));
+            buttons.Children.Add(Button(L("Otwórz archiwum","Open archive"),ReadArchive));
+        }
+        else buttons.Children.Add(Button(L("Wróć do bieżących wyników","Return to current results"),()=>{archiveRows=null;RenderScreen();},true));
+        buttons.Children.Add(Button(T("back"),()=>{archiveRows=null;Vm.Navigate(Vm.Game?.Tiles.Count==0?"game":"menu");}));
+        footer.Children.Add(buttons); Grid.SetRow(footer, 2); root.Children.Add(footer); ContentArea.Children.Add(root);
     }
 
     int tutorialStep;

@@ -67,7 +67,7 @@ internal static class Smoke
             Descendants(window).OfType<Button>().Single(b=>b.Content is string label && label==vm.Text["familyMode"]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(vm.Screen=="new","Family menu opens game setup");
             window.UpdateLayout();
-            Descendants(window).OfType<ComboBox>().Single().SelectedIndex=2;
+            Descendants(window).OfType<ComboBox>().Single(c=>((ComboBoxItem)c.Items[0]).Tag as string=="2").SelectedIndex=2;
             window.UpdateLayout();
             Check(Descendants(window).OfType<TextBox>().Count(t=>t.MaxLength==24)==4,"Family setup offers four individually named players");
             await Render("family-setup-pl");
@@ -105,14 +105,15 @@ internal static class Smoke
                     await window.Dispatcher.InvokeAsync(()=>{},DispatcherPriority.Render);
                 }
                 Check(vm.Game.Tiles.Count==0 && !vm.Playing,"Victory "+layout.Id);
-                Check(vm.Results.Any(r=>r.GameId==vm.Game.GameId && r.FinishedAt==vm.Game.CompletedAt),"Victory automatically records actual completion time "+layout.Id);
+                await vm.PendingResult; Check(vm.Results.Any(r=>r.GameId==vm.Game.GameId && r.FinishedAt==vm.Game.CompletedAt),"Victory automatically records actual completion time "+layout.Id);
                 Check(HasCelebration(window)==!vm.Preferences.ReducedMotion,"Victory animation respects reduced motion "+layout.Id);
                 await Task.Delay(450);await Render("won-"+layout.Id);
                 var nameBox=Descendants(window).OfType<TextBox>().First();
                 var nameKey=new System.Windows.Input.KeyEventArgs(System.Windows.Input.Keyboard.PrimaryDevice,PresentationSource.FromVisual(window),0,System.Windows.Input.Key.H){RoutedEvent=System.Windows.Input.Keyboard.PreviewKeyDownEvent};
                 nameBox.RaiseEvent(nameKey);Check(!nameKey.Handled,"Winner name accepts H "+layout.Id);
-                Check(vm.SaveResult("Łukasz test"),"Save finished result "+layout.Id);
-                Check(!vm.SaveResult("Duplicate"),"Repeated result save ignored "+layout.Id);
+                vm.TogglePause(); Check(!vm.Paused,"Victory cannot pause");
+                Check(await vm.SaveResult("Łukasz test"),"Save finished result "+layout.Id);
+                Check(!await vm.SaveResult("Duplicate"),"Repeated result save ignored "+layout.Id);
                 window.RefreshAppearance();Check(!HasCelebration(window),"Victory animation is not replayed on redraw "+layout.Id);
             }
             Check(vm.Results.Count==initialResults+vm.Layouts.Count,"Every layout has a completed game recorded");
@@ -121,6 +122,8 @@ internal static class Smoke
             vm.Preferences.ReducedMotion=false;
             vm.Preferences.Layout="pagoda";vm.Preferences.Set="jade";
             await vm.NewGame(players:["Marek","Ola","Jan"]);CheckBoardReady("family game");
+            vm.TogglePause(); vm.Navigate("settings"); vm.Navigate("game");
+            Check(vm.Paused,"Settings preserve pause"); vm.TogglePause();
             window.PresentUpdate(notification);Exception? updateDialogFailure=null;bool inspectedUpdateDialog=false;
             _ = window.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,new Action(()=>{
                 Window? dialog=null;
@@ -146,7 +149,7 @@ internal static class Smoke
             Check(familyReload.Game!.Family!.Turn==2 && familyReload.Game.Family.Players[0].Points==10,"Family scores and turn survive reopening");familyReload.Close(false);
             await Render("family-jade-pagoda");
             foreach(var p in vm.Game.Solution.Skip(1).ToArray()){vm.Choose(p.A);vm.Choose(p.B);}
-            Check(vm.Game.Tiles.Count==0 && vm.ResultSaved && !vm.CanSaveResult && vm.Results.Any(r=>r.GameId==vm.Game.GameId && r.FamilyPlayers?.Sum(p=>p.Points)==720),"Family victory records all scores automatically");
+            await vm.PendingResult; Check(vm.Game.Tiles.Count==0 && vm.ResultSaved && !vm.CanSaveResult && vm.Results.Any(r=>r.GameId==vm.Game.GameId && r.FamilyPlayers?.Sum(p=>p.Points)==720),"Family victory records all scores automatically");
             Check(Descendants(window).OfType<TextBlock>().Any(t=>t.Text==vm.FamilyWinner),"Family victory displays winners");
             await Task.Delay(500);await Render("family-victory");
             Check(Descendants(window).OfType<ScrollViewer>().Any(s=>s.ViewportHeight>0 && s.ScrollableHeight>0),"Family victory actions remain reachable by scrolling in a short board viewport");
@@ -262,15 +265,49 @@ internal static class Smoke
             string failedPath=Path.Combine(output,"locked-save.json");File.WriteAllText(failedPath,"keep");int writeErrors=0;
             using(var locked=new FileStream(failedPath,FileMode.Open,FileAccess.Read,FileShare.None))
             {
-                var writer=new SaveQueue(_=>Interlocked.Increment(ref writeErrors));writer.Enqueue(failedPath,new{Value="replace"});writer.Flush();
+                var writer=new SaveQueue(_=>Interlocked.Increment(ref writeErrors));writer.Enqueue(failedPath,new{Value="replace"});Check(!writer.Flush(),"Flush exposes failure");
                 Check(writeErrors==1,"Background writer reports locked destination without crashing");
             }
             Check(File.ReadAllText(failedPath)=="keep","Failed background write preserves previous data");
+            vm.Navigate("library"); await Render("profile-slots");
+            var snapshotId=vm.Game!.GameId;
+            Storage.Atomic(vm.Slot(1),vm.Game);
+            Check(Storage.Load(vm.Slot(1),vm.Layouts,out var slot) && slot!.GameId==snapshotId,"Saved position loads");
+            vm.Resume(slot!);Check(vm.Game.GameId==snapshotId,"Resume retains unfinished identity");vm.Navigate("menu");
+            vm.Navigate("calendar"); await Render("calendar");
+            vm.Navigate("stats"); await Render("stats");
+            vm.Navigate("editor"); await Render("editor");
+            vm.Preferences.Zen=true; vm.Preferences.Layout="glade";
+            await vm.NewGame(); vm.Tick(); Check(vm.IsZen && vm.Game!.Seconds==0,"Zen clock disabled");
+            vm.Preferences.HintMode=2; await vm.HintAsync();
+            Check(vm.Highlight==vm.Game!.Solution[0],"Expert hint in WPF");
+            vm.Preferences.Zen=false;vm.Preferences.HintMode=0;
+            await vm.NewGame(players:["A","B"],competitive:true,rounds:3);
+            foreach(var pair in vm.Game!.Solution){vm.Choose(pair.A);vm.Choose(pair.B);}
+            await vm.PendingResult; Check(vm.Game.Family!.Standings.Sum()>180,"Competitive bonuses");
+            await vm.NewGame(nextRound:true);
+            Check(vm.Game!.Family!.Round==2 && vm.Game.Family.Turn==1,"Tournament advances");
+            vm.FlushSaves(); Check(Storage.Load(vm.SavePath,vm.Layouts,out var restored) && restored!.Family!.Round==2,"Tournament reload");
             vm.Preferences.Muted=false;
-            foreach(var sound in new[]{"select","remove","blocked","hint","shuffle","win","stuck"})
+            foreach(var sound in new[]{"select","remove","blocked","hint","shuffle","win","stuck","rain"})
             {
                 var data=File.ReadAllBytes(Path.Combine(vm.AssetDirectory,"audio",sound+".wav"));Check(data.Length>44 && System.Text.Encoding.ASCII.GetString(data,0,4)=="RIFF","Local WAV "+sound);vm.Play(sound);await Task.Delay(100);
             }
+            string brokenFolder=Path.Combine(output,"bad-game-"+Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(brokenFolder);
+            using(var badGame=File.Create(Path.Combine(brokenFolder,"game.json")))badGame.SetLength(4194305);
+            var recovered=new GameViewModel(brokenFolder);
+            Check(!recovered.HasSave && recovered.Status==recovered.Text["loadError"],"Oversized save does not prevent startup");
+            await recovered.NewGame(); recovered.Close();
+            Check(Directory.EnumerateFiles(Path.Combine(brokenFolder,"Backups"),"game.json",SearchOption.AllDirectories).Any(f=>new FileInfo(f).Length==4194305),"Original unreadable save preserved");
+            Check(!Publisher.Valid(Path.Combine(AppContext.BaseDirectory,"Assets","pl.json")),"Untrusted installer rejected");
+            vm.Navigate("library");window.UpdateLayout();
+            var profileInput=Descendants(window).OfType<TextBox>().Single(t=>t.MaxLength==24);
+            profileInput.Text="Test-"+Guid.NewGuid().ToString("N")[..8];
+            Descendants(window).OfType<Button>().Single(b=>b.Content as string=="Create profile").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(window.Vm.DataDirectory!=vm.DataDirectory && window.Vm.Game==null && window.Vm.Results.Count==0,"New profile is isolated");
+            window.UseProfile(vm.DataDirectory);
+            Check(window.Vm.Game?.GameId==vm.Game?.GameId,"Home profile retains previous game");
             log.Add($"RESULT: {assertions} WPF checks passed.");
             File.WriteAllLines(Path.Combine(output,"ui-tests.txt"),log);Application.Current.Shutdown(0);
         }

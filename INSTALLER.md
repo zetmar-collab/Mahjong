@@ -1,6 +1,14 @@
 # Instalator Mahjong Solitaire
 
-Aktualny instalator: **[Mahjong Solitaire 1.3.0 — Windows x64](https://github.com/zetmar-collab/Mahjong/releases/download/v1.3.0/Mahjong-Solitaire-1.3.0-Setup-x64.exe)**. Lokalna kopia: artifacts/installer/Mahjong-Solitaire-1.3.0-Setup-x64.exe.
+## Wydanie lokalne 2.0.0
+
+Uruchom w PowerShell 7 `./scripts/build-installer.ps1`. Domyślny instalator `artifacts/installer/Mahjong-Solitaire-2.0.0-Setup-x64.exe` jest niepodpisany.
+
+Podpisane wydanie wymaga własnego zaufanego certyfikatu do podpisywania kodu z kluczem prywatnym w magazynie CurrentUser/My oraz serwera znacznika czasu. Wywołaj `./scripts/build-installer.ps1 -SigningThumbprint $thumbprint -TimestampServer $url`. Skrypt podpisuje aplikację i instalator oraz wbudowuje skrót SHA-256 certyfikatu do kontroli aktualizacji. Zmiana certyfikatu wymaga ręcznego uaktualnienia. Nie publikuj lokalnej paczki jako podpisanej.
+
+## Poprzednie wydania
+
+Instalator 1.3.0: **[Mahjong Solitaire 1.3.0 — Windows x64](https://github.com/zetmar-collab/Mahjong/releases/download/v1.3.0/Mahjong-Solitaire-1.3.0-Setup-x64.exe)**. Lokalna kopia: artifacts/installer/Mahjong-Solitaire-1.3.0-Setup-x64.exe.
 
 Wersja 1.3.0 dodaje aktualizacje za zgodą gracza, lokalną grę rodzinną, dwa układy i drugi zestaw tradycyjny. Starszą grę należy raz zaktualizować ręcznie. Kolejne wersje można pobierać i instalować z poziomu gry. Wersja przenośna używa tego samego kreatora instalacji. [Raport 1.3.0](docs/releases/v1.3.0-family-updates.md).
 

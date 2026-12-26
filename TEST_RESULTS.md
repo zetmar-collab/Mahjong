@@ -1,3 +1,7 @@
+# Mahjong Solitaire 2.0.0 — Windows x64
+
+47 zestawów testów, 840 pełnych rozwiązań i 906 kontroli WPF po rozpakowaniu ZIP. Instalator zbudowano bez uruchamiania instalacji na komputerze z istniejącą grą.
+
 # Weryfikacja Mahjong Solitaire 1.3.0
 
 15 listopada 2026, Windows x64, SDK .NET 10.0.401.
